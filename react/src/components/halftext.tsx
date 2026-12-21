@@ -1,13 +1,11 @@
-/**
- * Halftext: turns any image into live ASCII art.
- * Copyright (c) 2026 Halftext. Released under the MIT License.
- * SPDX-License-Identifier: MIT
- */
 import * as React from "react"
 
 /* Halftext: turns an image into live ASCII art.
  * Mouse effects, click ripples, a decode intro and looping animations.
- * Self-contained: depends only on React. */
+ * Self-contained: depends only on React.
+ *
+ * Copyright (c) 2026 Halftext. Released under the MIT License.
+ * SPDX-License-Identifier: MIT */
 
 export const HALFTEXT_CHARSETS = {
   standard: " .:-=+*#%@",
