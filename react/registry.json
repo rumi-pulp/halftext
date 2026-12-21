@@ -1,0 +1,19 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "halftext",
+  "homepage": "https://example.com",
+  "items": [
+    {
+      "name": "halftext",
+      "type": "registry:component",
+      "title": "Halftext",
+      "description": "Turns an image into live ASCII art, with mouse effects, click ripples, a decode intro and looping animations.",
+      "files": [
+        {
+          "path": "src/components/halftext.tsx",
+          "type": "registry:component"
+        }
+      ]
+    }
+  ]
+}

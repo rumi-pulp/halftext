@@ -1,0 +1,10 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Local tooling and scratch files
+.claude/
+test/
+*.log
+.DS_Store
+.env*

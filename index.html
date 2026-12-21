@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<!-- Halftext. Copyright (c) 2026 Halftext. Released under the MIT License. SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halftext</title>
+<style>
+  /* One calm, neutral UI so the ASCII art is the only colorful thing on screen (figure and ground). */
+  :root {
+    --bg: #0a0a0b;
+    --panel: #101012;
+    --card: #17171a;
+    --well: #0d0d0f;
+    --raised: #26262c;
+    --text: #ececf0;
+    --muted: #8e8e98;
+    --faint: #5d5d67;
+    --hair: rgba(255,255,255,.06);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; color: inherit; }
+
+  .app { display: grid; grid-template-columns: 1fr 320px; height: 100vh; }
+
+  /* ---------- Stage (the figure) ---------- */
+  .stage { position: relative; overflow: hidden; touch-action: none; cursor: crosshair; }
+  #out { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .drop { position: absolute; inset: 16px; border: 1.5px dashed rgba(255,255,255,.35); border-radius: 14px;
+    display: none; place-items: center; font-size: 15px; color: var(--text);
+    background: rgba(10,10,11,.7); pointer-events: none; }
+  body.dragging .drop { display: grid; }
+  .readout { position: absolute; left: 14px; bottom: 12px; font: 11px var(--mono); color: var(--faint);
+    pointer-events: none; transition: opacity .3s; }
+  .stage:hover .readout { opacity: 0; }
+
+  /* ---------- Panel (the ground) ---------- */
+  aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--hair); }
+  .scroll { flex: 1; overflow-y: auto; padding: 20px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+  header { padding: 0 4px 8px; }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+
+  /* Common region: each group of related settings lives in one card. */
+  .card { background: var(--card); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+  .card h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+
+  /* Proximity: label and value sit tight above their control. */
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .field-top { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: 12px; }
+  .field-top output { font: 11px var(--mono); color: var(--text); }
+  /* A setting that belongs to the control above it hangs right under it. */
+  .field.child { margin-top: -6px; padding-left: 10px; border-left: 1px solid var(--hair); }
+  .row { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
+  .hidden { display: none !important; }
+
+  /* Similarity: every slider looks the same. */
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0;
+    background: transparent; cursor: pointer; --p: 50%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, #c9c9d1 var(--p), #2a2a31 var(--p)); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: #2a2a31; }
+  input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: #c9c9d1; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px;
+    border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 0; }
+
+  /* Similarity: every either/or choice is the same segmented control. */
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px;
+    background: var(--well); border-radius: 9px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 4px; white-space: nowrap;
+    border-radius: 6px; cursor: pointer; transition: background .15s, color .15s; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed=true] { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .seg.wrap3 { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+  .link { border: 0; background: none; padding: 0; color: var(--muted); font-size: 11px; cursor: pointer; }
+  .link:hover { color: var(--text); }
+
+  /* Character sets show their own glyphs, so you can pick by look. */
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .chip { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px 7px;
+    background: var(--well); border: 1px solid transparent; border-radius: 9px; cursor: pointer; color: var(--muted); }
+  .chip:hover { border-color: var(--hair); }
+  .chip .g { font: 13px var(--mono); color: #b9b9c2; white-space: pre; letter-spacing: 1px; }
+  .chip .n { font-size: 10.5px; }
+  .chip[aria-pressed=true] { background: var(--raised); border-color: rgba(255,255,255,.14); }
+  .chip[aria-pressed=true] .g, .chip[aria-pressed=true] .n { color: var(--text); }
+  input[type=text] { width: 100%; background: var(--well); color: var(--text); border: 1px solid var(--hair);
+    border-radius: 8px; padding: 7px 9px; font: 13px var(--mono); outline: none; }
+  input[type=text]:focus { border-color: rgba(255,255,255,.25); }
+
+  /* Image source: a single preview tile you click or drop onto. */
+  .source { position: relative; display: block; height: 116px; border-radius: 9px; overflow: hidden;
+    background: var(--well); cursor: pointer; }
+  .source canvas { width: 100%; height: 100%; display: block; opacity: .8; transition: opacity .2s; }
+  .source:hover canvas { opacity: 1; }
+  .source span { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 10px 8px; display: flex;
+    justify-content: space-between; font-size: 12px; background: linear-gradient(transparent, rgba(0,0,0,.8)); }
+  .source span em { font-style: normal; color: rgba(255,255,255,.6); }
+  .tip { margin: -6px 0 0; color: var(--faint); font-size: 11px; }
+
+  /* Switch */
+  .switch { position: relative; width: 30px; height: 18px; flex: none; }
+  .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .switch i { position: absolute; inset: 0; border-radius: 9px; background: #2a2a31; transition: background .15s; pointer-events: none; }
+  .switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; transition: transform .15s; }
+  .switch input:checked + i { background: #c9c9d1; }
+  .switch input:checked + i::after { transform: translateX(12px); background: var(--bg); }
+
+  /* Color swatches side by side */
+  .swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .swatch { display: flex; align-items: center; gap: 8px; padding: 7px 9px; background: var(--well);
+    border-radius: 9px; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .swatch input { width: 18px; height: 18px; padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
+  .swatch input::-webkit-color-swatch-wrapper { padding: 0; }
+  .swatch input::-webkit-color-swatch { border: 1px solid rgba(255,255,255,.2); border-radius: 50%; }
+  .swatch input::-moz-color-swatch { border: 1px solid rgba(255,255,255,.2); border-radius: 50%; }
+
+  /* Actions are pinned apart from settings. */
+  footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid var(--hair); }
+  .btn { padding: 9px 10px; border-radius: 9px; border: 0; background: var(--card); color: var(--text); cursor: pointer; }
+  .btn:hover { background: var(--raised); }
+  .btn.primary { background: var(--text); color: var(--bg); font-weight: 600; }
+  .btn.primary:hover { background: #fff; }
+
+  :focus-visible { outline: 2px solid rgba(255,255,255,.5); outline-offset: 2px; }
+
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; }
+    .stage { height: 55vh; }
+    aside { border-left: 0; border-top: 1px solid var(--hair); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="out"></canvas>
+    <div class="drop">Drop to convert</div>
+    <div class="readout" id="readout"></div>
+  </div>
+
+  <aside>
+    <div class="scroll">
+      <header>
+        <h1>Halftext</h1>
+        <p>Turn any image into live ASCII art.</p>
+      </header>
+
+      <section class="card">
+        <h2>Image</h2>
+        <label class="source" for="file" title="Choose an image">
+          <canvas id="thumb" width="552" height="232"></canvas>
+          <span>Replace image <em>or drop / paste</em></span>
+        </label>
+        <input type="file" id="file" accept="image/*" class="hidden">
+        <div class="seg" data-key="fit">
+          <button data-v="cover">Cover</button><button data-v="contain">Contain</button><button data-v="stretch">Stretch</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Characters</h2>
+        <div class="chips" data-key="preset">
+          <button class="chip" data-v="standard"><span class="g">.:=#@</span><span class="n">Standard</span></button>
+          <button class="chip" data-v="detailed"><span class="g">;lXM$</span><span class="n">Detailed</span></button>
+          <button class="chip" data-v="blocks"><span class="g">░▒▓█</span><span class="n">Blocks</span></button>
+          <button class="chip" data-v="dots"><span class="g">·•●</span><span class="n">Dots</span></button>
+          <button class="chip" data-v="binary"><span class="g">0101</span><span class="n">Binary</span></button>
+          <button class="chip" data-v="custom"><span class="g">Aa_</span><span class="n">Custom</span></button>
+        </div>
+        <div class="field child hidden" id="customRow">
+          <input type="text" id="custom" data-key="custom" value=" .oO0@" spellcheck="false" aria-label="Custom characters, darkest to brightest">
+          <p class="tip" style="margin:0">Darkest to brightest. Start with a space.</p>
+        </div>
+        <div class="field">
+          <div class="field-top"><label for="cols">Detail</label><output data-out="cols"></output></div>
+          <input type="range" id="cols" data-key="cols" min="20" max="260" step="1" value="120">
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Tone</h2>
+        <div class="field">
+          <div class="field-top"><label for="contrast">Contrast</label><output data-out="contrast"></output></div>
+          <input type="range" id="contrast" data-key="contrast" min="0.2" max="3" step="0.05" value="1.2">
+        </div>
+        <div class="field">
+          <div class="field-top"><label for="brightness">Brightness</label><output data-out="brightness"></output></div>
+          <input type="range" id="brightness" data-key="brightness" min="-120" max="120" step="1" value="0">
+        </div>
+        <div class="row"><label for="invert">Invert</label>
+          <span class="switch"><input type="checkbox" id="invert" data-key="invert"><i></i></span></div>
+      </section>
+
+      <section class="card">
+        <h2>Color</h2>
+        <div class="seg" data-key="colorMode">
+          <button data-v="mono">Single color</button><button data-v="image">From image</button>
+        </div>
+        <div class="swatches">
+          <label class="swatch" id="fgSwatch"><input type="color" data-key="fg" value="#7cf29a">Text</label>
+          <label class="swatch"><input type="color" data-key="bg" value="#0b0b0c">Background</label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Motion</h2>
+        <div class="field">
+          <div class="field-top"><span>Intro</span><button class="link" id="replay">Replay</button></div>
+          <div class="seg" data-key="intro">
+            <button data-v="none">Off</button><button data-v="decode">Decode</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-top"><span>Mouse</span></div>
+          <div class="seg" data-key="effect">
+            <button data-v="spotlight">Spotlight</button><button data-v="scramble">Scramble</button><button data-v="lens">Lens</button><button data-v="none">Off</button>
+          </div>
+        </div>
+        <div class="field child" id="radiusRow">
+          <div class="field-top"><label for="radius">Radius</label><output data-out="radius"></output></div>
+          <input type="range" id="radius" data-key="radius" min="30" max="400" step="5" value="140">
+        </div>
+        <div class="row"><label for="ripple">Click ripple</label>
+          <span class="switch"><input type="checkbox" id="ripple" data-key="ripple" checked><i></i></span></div>
+        <div class="field">
+          <div class="field-top"><span>Animation</span></div>
+          <div class="seg wrap3" data-key="anim">
+            <button data-v="none">Off</button><button data-v="boil">Boil</button><button data-v="rain">Rain</button>
+            <button data-v="shimmer">Shimmer</button><button data-v="wave">Wave</button><button data-v="glitch">Glitch</button>
+          </div>
+        </div>
+        <div class="field child hidden" id="speedRow">
+          <div class="field-top"><label for="speed">Speed</label><output data-out="speed"></output></div>
+          <input type="range" id="speed" data-key="speed" min="0.1" max="4" step="0.1" value="1">
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <button class="btn primary" id="savePng">Download PNG</button>
+      <button class="btn" id="copyTxt">Copy text</button>
+    </footer>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+  const PRESETS = {
+    standard: ' .:-=+*#%@',
+    detailed: " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+    blocks: ' ░▒▓█',
+    dots: ' ·•●',
+    binary: ' 01',
+  };
+
+  // Settings, all live.
+  const S = {
+    cols: 120, fit: 'cover', preset: 'standard', custom: ' .oO0@',
+    contrast: 1.2, brightness: 0, invert: false,
+    colorMode: 'mono', fg: '#7cf29a', bg: '#0b0b0c',
+    effect: 'spotlight', radius: 140, anim: 'none', speed: 1,
+    intro: 'decode', ripple: true,
+  };
+
+  const $ = (s) => document.querySelector(s);
+  const stage = $('#stage');
+  const out = $('#out');
+  const octx = out.getContext('2d');
+  const samp = document.createElement('canvas');
+  const sctx = samp.getContext('2d', { willReadFrequently: true });
+
+  // Width of one monospace glyph relative to font size.
+  const CHAR_RATIO = (() => {
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = '100px ' + FONT;
+    return c.measureText('M').width / 100 || 0.6;
+  })();
+
+  let source = null;           // canvas holding the (downscaled) source image
+  let W = 0, H = 0, dpr = 1;   // stage size in CSS px
+  let cols = 0, rows = 0, cellW = 0, cellH = 0, fontSize = 0, offY = 0;
+  let lum, base, rgb, alpha;   // per-cell data
+  let colorStr = [];           // cached "rgb(...)" strings for image color mode
+
+  const chars = () => {
+    const s = S.preset === 'custom' ? S.custom : PRESETS[S.preset];
+    return s && s.length ? s : ' @';
+  };
+
+  // ---------- Source image ----------
+  function toCanvas(im, max = 1600) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+    const k = Math.min(1, max / Math.max(iw, ih));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(iw * k));
+    c.height = Math.max(1, Math.round(ih * k));
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(im, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  function defaultImage() {
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 800;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 1200, 800);
+    g.addColorStop(0, '#0a1030'); g.addColorStop(1, '#2a0a3a');
+    x.fillStyle = g; x.fillRect(0, 0, 1200, 800);
+    let r = x.createRadialGradient(600, 400, 50, 600, 400, 520);
+    r.addColorStop(0, 'rgba(255,140,60,.35)'); r.addColorStop(1, 'rgba(255,140,60,0)');
+    x.fillStyle = r; x.fillRect(0, 0, 1200, 800);
+    const ring = (from, to, color) => {
+      x.save(); x.translate(600, 410); x.rotate(-0.35); x.scale(1, 0.28);
+      x.lineWidth = 26; x.strokeStyle = color;
+      x.beginPath(); x.arc(0, 0, 330, from, to); x.stroke(); x.restore();
+    };
+    ring(Math.PI, Math.PI * 2, 'rgba(120,200,255,.55)');
+    r = x.createRadialGradient(520, 300, 20, 600, 400, 230);
+    r.addColorStop(0, '#fff4d6'); r.addColorStop(0.35, '#ff9a3c');
+    r.addColorStop(0.8, '#7a1f4a'); r.addColorStop(1, '#1a0820');
+    x.fillStyle = r; x.beginPath(); x.arc(600, 400, 230, 0, Math.PI * 2); x.fill();
+    ring(0, Math.PI, 'rgba(160,220,255,.9)');
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 160; i++) {
+      x.fillStyle = `rgba(255,255,255,${0.3 + rnd() * 0.7})`;
+      const s = rnd() * 3 + 1;
+      x.fillRect(rnd() * 1200, rnd() * 800, s, s);
+    }
+    return c;
+  }
+
+  function drawThumb() {
+    const t = $('#thumb'), x = t.getContext('2d');
+    const k = Math.max(t.width / source.width, t.height / source.height);
+    const w = source.width * k, h = source.height * k;
+    x.clearRect(0, 0, t.width, t.height);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(source, (t.width - w) / 2, (t.height - h) / 2, w, h);
+  }
+
+  function setSource(c) { source = c; drawThumb(); sample(); startIntro(); }
+
+  // ---------- Layout and sampling ----------
+  function layout() {
+    const rect = stage.getBoundingClientRect();
+    W = Math.max(1, rect.width); H = Math.max(1, rect.height);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    out.width = Math.round(W * dpr);
+    out.height = Math.round(H * dpr);
+
+    cols = S.cols;
+    cellW = W / cols;
+    fontSize = cellW / CHAR_RATIO;
+    cellH = fontSize;
+    rows = Math.max(1, Math.floor(H / cellH));
+    offY = (H - rows * cellH) / 2;
+    sample();
+  }
+
+  function sample() {
+    if (!W) return;
+    samp.width = cols; samp.height = rows;
+    sctx.clearRect(0, 0, cols, rows);
+    if (source) {
+      // Fit the image into the grid area (W x gridH), then map into the sample canvas.
+      const gridH = rows * cellH;
+      const iw = source.width, ih = source.height;
+      let dx = 0, dy = 0, dw = W, dh = gridH;
+      if (S.fit !== 'stretch') {
+        const k = S.fit === 'cover' ? Math.max(W / iw, gridH / ih) : Math.min(W / iw, gridH / ih);
+        dw = iw * k; dh = ih * k; dx = (W - dw) / 2; dy = (gridH - dh) / 2;
+      }
+      const kx = cols / W, ky = rows / gridH;
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(source, dx * kx, dy * ky, dw * kx, dh * ky);
+    }
+    const d = sctx.getImageData(0, 0, cols, rows).data;
+    const n = cols * rows;
+    lum = new Float32Array(n);
+    base = new Float32Array(n);
+    rgb = new Uint8ClampedArray(n * 3);
+    alpha = new Uint8Array(n);
+    colorStr = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], a = d[i * 4 + 3];
+      lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+      rgb[i * 3] = r; rgb[i * 3 + 1] = g; rgb[i * 3 + 2] = b;
+      alpha[i] = a > 96 ? 1 : 0;
+      colorStr[i] = `rgb(${r},${g},${b})`;
+    }
+    $('#readout').textContent = `${cols} × ${rows} · ${n.toLocaleString()} characters`;
+    tone();
+  }
+
+  // Apply brightness, contrast and invert to the luminance grid.
+  function tone() {
+    const n = cols * rows;
+    for (let i = 0; i < n; i++) {
+      let v = (lum[i] + S.brightness - 128) * S.contrast + 128;
+      if (S.invert) v = 255 - v;
+      base[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+    requestRender();
+  }
+
+  // ---------- Pointer ----------
+  const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999, inside: false, s: 0 };
+  stage.addEventListener('pointermove', (e) => {
+    const r = stage.getBoundingClientRect();
+    mouse.tx = e.clientX - r.left; mouse.ty = e.clientY - r.top;
+    if (!mouse.inside && mouse.s === 0) { mouse.x = mouse.tx; mouse.y = mouse.ty; }
+    mouse.inside = true;
+    requestRender();
+  });
+  stage.addEventListener('pointerleave', () => { mouse.inside = false; requestRender(); });
+
+  // Click ripple: each click sends a ring outward.
+  const RIPPLE_LIFE = 1.3, RIPPLE_SPEED = 520, RIPPLE_WIDTH = 46;
+  const ripples = [];
+  stage.addEventListener('pointerdown', (e) => {
+    if (!S.ripple) return;
+    const r = stage.getBoundingClientRect();
+    ripples.push({ x: e.clientX - r.left, y: e.clientY - r.top, t0: performance.now() });
+    if (ripples.length > 6) ripples.shift();
+    requestRender();
+  });
+
+  // Decode intro: characters start as noise and settle into the image.
+  const INTRO_MS = 1800;
+  let introStart = -1e9;
+  function startIntro() {
+    if (S.intro === 'none') return;
+    introStart = performance.now();
+    requestRender();
+  }
+
+  // Cheap repeatable "random" number in 0..1 for a given input.
+  const hash = (v) => { const h = Math.sin(v * 12.9898) * 43758.5453; return h - Math.floor(h); };
+
+  function updateMouse() {
+    mouse.x += (mouse.tx - mouse.x) * 0.3;
+    mouse.y += (mouse.ty - mouse.y) * 0.3;
+    mouse.s += ((mouse.inside ? 1 : 0) - mouse.s) * 0.12;
+    if (mouse.s < 0.002) mouse.s = 0;
+  }
+
+  // ---------- Render ----------
+  let raf = 0;
+  function requestRender() { if (!raf) raf = requestAnimationFrame(tick); }
+  function animating(t) {
+    if (S.anim !== 'none' || ripples.length) return true;
+    if (S.intro !== 'none' && t - introStart < INTRO_MS) return true;
+    if (S.effect === 'none') return false;
+    if (S.effect === 'scramble' && mouse.inside) return true;
+    return mouse.s > 0 || mouse.inside &&
+      (Math.abs(mouse.tx - mouse.x) > 0.5 || Math.abs(mouse.ty - mouse.y) > 0.5 || mouse.s < 0.998);
+  }
+  function tick(t) {
+    raf = 0;
+    updateMouse();
+    while (ripples.length && (t - ripples[0].t0) / 1000 > RIPPLE_LIFE) ripples.shift();
+    draw(t);
+    if (animating(t)) raf = requestAnimationFrame(tick);
+  }
+
+  function draw(t) {
+    if (!W) return;
+    const cs = chars(), n = cs.length;
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.fillStyle = S.bg;
+    octx.fillRect(0, 0, W, H);
+    octx.font = `${fontSize}px ${FONT}`;
+    octx.textBaseline = 'top';
+    const mono = S.colorMode === 'mono';
+    if (mono) octx.fillStyle = S.fg;
+    let lastColor = '';
+
+    const R = S.radius, R2 = R * R, ms = mouse.s, fx = ms > 0 ? S.effect : 'none';
+    const mx = mouse.x, my = mouse.y, an = S.anim;
+    const tt = t * 0.001 * S.speed;
+    // Glitch: a few random rows get shifted for a moment.
+    let glitchRows = null;
+    if (an === 'glitch') {
+      glitchRows = new Map();
+      const step = Math.floor(tt * 12);
+      for (let k = 0; k < 4; k++) {
+        const h = Math.sin(step * 12.9898 + k * 78.233) * 43758.5453;
+        const fr = h - Math.floor(h);
+        if (fr > 0.55) {
+          const y0 = Math.floor(fr * 9973) % rows, len = 1 + (Math.floor(fr * 131) % 4);
+          const shift = Math.round((fr - 0.775) * 40);
+          for (let y = y0; y < Math.min(rows, y0 + len); y++) glitchRows.set(y, shift);
+        }
+      }
+    }
+
+    // Intro progress, 0 to 1.
+    const introP = S.intro === 'none' ? 1 : Math.min(1, Math.max(0, (t - introStart) / INTRO_MS));
+
+    // Live ripples: ring radius and strength.
+    const rp = [];
+    for (const r of ripples) {
+      const age = Math.max(0, (t - r.t0) / 1000);
+      const s = 1 - age / RIPPLE_LIFE;
+      if (s > 0) rp.push({ x: r.x, y: r.y, r: age * RIPPLE_SPEED, s });
+    }
+
+    // Rain: each column has its own falling head, speed and trail length.
+    let rainHead = null, rainTrail = null;
+    if (an === 'rain') {
+      rainHead = new Float32Array(cols);
+      rainTrail = new Float32Array(cols);
+      for (let x = 0; x < cols; x++) {
+        const h1 = hash(x * 1.31 + 0.7);
+        const trail = 6 + hash(x * 2.17 + 1.3) * 14;
+        const period = rows + trail + hash(x * 3.7 + 2.1) * rows * 0.8;
+        rainHead[x] = (tt * (5 + h1 * 9) + h1 * period) % period;
+        rainTrail[x] = trail;
+      }
+    }
+    const boilStep = Math.floor(tt * 8);
+
+    for (let y = 0; y < rows; y++) {
+      const py = offY + y * cellH;
+      const cy = py + cellH / 2;
+      const rowShift = glitchRows ? (glitchRows.get(y) || 0) : 0;
+      const waveShift = an === 'wave' ? Math.round(Math.sin(y * 0.18 + tt * 2.2) * 2.5) : 0;
+      for (let x = 0; x < cols; x++) {
+        const px = x * cellW;
+        let sx = x + waveShift + rowShift, sy = y, extra = 0, scramble = false;
+
+        if (fx !== 'none') {
+          const dx = px + cellW / 2 - mx, dy = cy - my, d2 = dx * dx + dy * dy;
+          if (d2 < R2) {
+            const f = 1 - Math.sqrt(d2) / R;
+            const e = f * f * (3 - 2 * f) * ms; // smoothstep falloff
+            if (fx === 'spotlight') extra = e * 170;
+            else if (fx === 'scramble') scramble = Math.random() < e * 0.85;
+            else if (fx === 'lens') {
+              const k = e * 0.55;
+              sx = Math.round(x - (dx / cellW) * k);
+              sy = Math.round(y - (dy / cellH) * k);
+            }
+          }
+        }
+        for (let k = 0; k < rp.length; k++) {
+          const r = rp[k], dx = px + cellW / 2 - r.x, dy = cy - r.y;
+          const d = Math.sqrt(dx * dx + dy * dy) || 1;
+          const band = 1 - Math.abs(d - r.r) / RIPPLE_WIDTH;
+          if (band > 0) {
+            const e = band * band * r.s;
+            extra += e * 150;
+            sx -= Math.round((dx / d) * e * 2);
+            sy -= Math.round((dy / d) * e * 2);
+          }
+        }
+        if (rainHead) {
+          const d = rainHead[x] - y;
+          if (d >= 0 && d < rainTrail[x]) {
+            const k = 1 - d / rainTrail[x];
+            extra += k * k * 200;
+            if (d < 1) scramble = true; // flickering head
+          }
+        }
+        if (introP < 1) {
+          // Each cell settles at its own moment, with a slight top-to-bottom bias.
+          const settle = hash(y * cols + x + 0.31) * 0.75 + (y / rows) * 0.25;
+          if (introP < settle - 0.22) continue; // not appeared yet
+          if (introP < settle) scramble = true; // still noise
+        }
+        if (sx < 0) sx = 0; else if (sx >= cols) sx = cols - 1;
+        if (sy < 0) sy = 0; else if (sy >= rows) sy = rows - 1;
+        const i = sy * cols + sx;
+        if (!alpha[i] && !scramble) continue;
+
+        let l = base[i] + extra;
+        if (an === 'shimmer') l += Math.sin(x * 0.35 + y * 0.22 - tt * 4) * 26;
+        else if (an === 'boil') l += (hash(i * 0.618 + boilStep * 1.7) - 0.5) * (512 / n);
+        let ch;
+        if (scramble && n > 1) ch = cs[1 + ((Math.random() * (n - 1)) | 0)];
+        else {
+          const ci = l <= 0 ? 0 : l >= 255 ? n - 1 : ((l * n) / 256) | 0;
+          ch = cs[ci];
+        }
+        if (ch === ' ') continue;
+        if (!mono) {
+          let c = colorStr[i];
+          if (extra > 1) { // spotlight also lifts the color toward white
+            const k = extra / 255, j = i * 3;
+            c = `rgb(${rgb[j] + (255 - rgb[j]) * k | 0},${rgb[j + 1] + (255 - rgb[j + 1]) * k | 0},${rgb[j + 2] + (255 - rgb[j + 2]) * k | 0})`;
+          }
+          if (c !== lastColor) { octx.fillStyle = c; lastColor = c; }
+        }
+        octx.fillText(ch, px, py);
+      }
+    }
+  }
+
+  // ---------- Loading images ----------
+  function loadFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); setSource(toCanvas(im)); };
+    im.onerror = () => { URL.revokeObjectURL(url); alert('Could not read that image.'); };
+    im.src = url;
+  }
+  $('#file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
+  window.addEventListener('paste', (e) => {
+    const item = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith('image/'));
+    if (item) loadFile(item.getAsFile());
+  });
+  // Drop anywhere on the page.
+  let dragDepth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+    loadFile(e.dataTransfer?.files[0]);
+  });
+
+  // ---------- Controls ----------
+  const fmt = {
+    cols: (v) => v, contrast: (v) => (+v).toFixed(2), brightness: (v) => (v > 0 ? '+' : '') + v,
+    radius: (v) => v + 'px', speed: (v) => (+v).toFixed(1) + '×',
+  };
+
+  // Show only what applies right now, so the panel stays short.
+  function syncVisibility() {
+    $('#customRow').classList.toggle('hidden', S.preset !== 'custom');
+    $('#fgSwatch').classList.toggle('hidden', S.colorMode !== 'mono');
+    $('#radiusRow').classList.toggle('hidden', S.effect === 'none');
+    $('#speedRow').classList.toggle('hidden', S.anim === 'none');
+    $('#replay').classList.toggle('hidden', S.intro === 'none');
+    document.querySelector('.swatches').style.gridTemplateColumns = S.colorMode === 'mono' ? '1fr 1fr' : '1fr';
+  }
+
+  function onChange(key) {
+    syncVisibility();
+    if (key === 'cols') layout();
+    else if (key === 'fit') sample();
+    else if (key === 'contrast' || key === 'brightness' || key === 'invert') tone();
+    else if (key === 'intro') startIntro();
+    else requestRender();
+  }
+  $('#replay').addEventListener('click', startIntro);
+
+  // Sliders, text, switch and colors.
+  document.querySelectorAll('input[data-key]').forEach((el) => {
+    const key = el.dataset.key;
+    const outEl = document.querySelector(`[data-out="${key}"]`);
+    const show = () => {
+      if (outEl) outEl.textContent = fmt[key](el.value);
+      if (el.type === 'range') el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
+    };
+    show();
+    el.addEventListener('input', () => {
+      S[key] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+      show();
+      onChange(key);
+    });
+  });
+
+  // Segmented controls and character chips.
+  document.querySelectorAll('.seg[data-key], .chips[data-key]').forEach((group) => {
+    const key = group.dataset.key;
+    const buttons = [...group.querySelectorAll('button')];
+    const mark = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S[key])));
+    mark();
+    buttons.forEach((b) => b.addEventListener('click', () => {
+      S[key] = b.dataset.v;
+      mark();
+      onChange(key);
+      if (key === 'preset' && S.preset === 'custom') $('#custom').focus();
+    }));
+  });
+  syncVisibility();
+
+  // ---------- Export ----------
+  $('#savePng').addEventListener('click', () => {
+    draw(performance.now());
+    out.toBlob((b) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = 'halftext.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+  });
+  $('#copyTxt').addEventListener('click', async (e) => {
+    const cs = chars(), n = cs.length;
+    const lines = [];
+    for (let y = 0; y < rows; y++) {
+      let s = '';
+      for (let x = 0; x < cols; x++) {
+        const i = y * cols + x;
+        s += alpha[i] ? cs[Math.min(n - 1, (base[i] * n / 256) | 0)] : ' ';
+      }
+      lines.push(s.replace(/\s+$/, ''));
+    }
+    const btn = e.currentTarget;
+    try { await navigator.clipboard.writeText(lines.join('\n')); btn.textContent = 'Copied'; }
+    catch { btn.textContent = 'Copy failed'; }
+    setTimeout(() => (btn.textContent = 'Copy text'), 1400);
+  });
+
+  // ---------- Start ----------
+  source = defaultImage();
+  drawThumb();
+  startIntro();
+  new ResizeObserver(() => layout()).observe(stage);
+})();
+</script>
+</body>
+</html>
